@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Data Matrix Scanner</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 24px; }
+    video { width: 360px; height: 270px; background: #000; border-radius: 8px; }
+    .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .out { margin-top: 12px; white-space: pre-wrap; background:#f6f6f6; padding:12px; border-radius:8px; }
+  </style>
+</head>
+<body>
+  <h1>Data Matrix Scanner</h1>
+  <div class="row">
+    <label for="cameras">Camera:</label>
+    <select id="cameras"></select>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <video id="video" autoplay muted playsinline></video>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <input type="file" id="file" accept="image/*" />
+    <button id="stop">Stop</button>
+  </div>
+  <div class="out" id="out">Waiting for scan...</div>
+
+  <script type="module">
+    import { BrowserMultiFormatReader, DecodeHintType, BarcodeFormat } from 'https://unpkg.com/@zxing/browser@0.1.5?module';
+
+    const video = document.getElementById('video');
+    const devicesSel = document.getElementById('cameras');
+    const out = document.getElementById('out');
+    const stopBtn = document.getElementById('stop');
+    const fileInput = document.getElementById('file');
+
+    const reader = new BrowserMultiFormatReader();
+    const hints = new Map();
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.DATA_MATRIX]);
+
+    let currentDeviceId = null;
+    let controls = null;
+
+    function setOutput(text) {
+      out.textContent = text;
+      console.log(text);
+    }
+
+    async function listCameras() {
+      const devices = await reader.listVideoInputDevices();
+      devicesSel.innerHTML = '';
+      devices.forEach((d, i) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `Camera ${i+1}`;
+        devicesSel.appendChild(opt);
+      });
+      if (devices.length > 0) {
+        currentDeviceId = devices[0].deviceId;
+        devicesSel.value = currentDeviceId;
+      }
+    }
+
+    async function start(deviceId) {
+      if (controls) controls.stop();
+      setOutput('Scanning...');
+      controls = await reader.decodeFromVideoDevice(deviceId, video, (result, err, ctrl) => {
+        if (result) {
+          setOutput(result.getText());
+        }
+      }, hints);
+    }
+
+    devicesSel.addEventListener('change', async () => {
+      currentDeviceId = devicesSel.value;
+      await start(currentDeviceId);
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if (controls) controls.stop();
+      setOutput('Stopped');
+    });
+
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      try {
+        const res = await reader.decodeFromImageUrl(url, hints);
+        if (res) setOutput(res.getText());
+      } catch (err) {
+        setOutput('No code found in image');
+        console.error(err);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    });
+
+    await listCameras();
+    if (currentDeviceId) await start(currentDeviceId);
+  </script>
+</body>
+</html>

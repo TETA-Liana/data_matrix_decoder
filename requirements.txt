@@ -1,0 +1,3 @@
+pylibdmtx==0.1.10
+Pillow==10.4.0
+opencv-python==4.10.0.84
